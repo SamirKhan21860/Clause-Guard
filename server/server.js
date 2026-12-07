@@ -20,13 +20,18 @@ app.use(
 app.use(express.json({ limit: '5mb' }));
 app.use(cookieParser());
 
-// Ensure DB is connected before handling API routes in serverless mode
+app.get('/', (req, res) => res.json({ status: 'ClauseGuard API Root Running' }));
+app.get('/api/health', (req, res) => res.json({ status: 'ClauseGuard API Running' }));
+
 app.use(async (req, res, next) => {
-    await connectDB();
-    next();
+    try {
+        await connectDB();
+        next();
+    } catch (err) {
+        res.status(500).json({ message: 'Database connection failed', error: err.message });
+    }
 });
 
-app.get('/api/health', (req, res) => res.json({ status: 'ClauseGuard API Running' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/audits', auditRoutes);
 

@@ -1,8 +1,17 @@
 import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const pdfModule = require('pdf-parse');
 
 export const extractTextFromPDF = async (buffer) => {
+    // Polyfill browser globals required by pdf-parse v2 / pdfjs-dist in Node serverless
+    if (typeof globalThis.DOMMatrix === 'undefined') {
+        globalThis.DOMMatrix = class DOMMatrix { };
+    }
+    if (typeof globalThis.Path2D === 'undefined') {
+        globalThis.Path2D = class Path2D { };
+    }
+
+    const require = createRequire(import.meta.url);
+    const pdfModule = require('pdf-parse');
+
     let rawText = '';
 
     if (typeof pdfModule === 'function') {
