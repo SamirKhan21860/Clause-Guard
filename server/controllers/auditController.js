@@ -1,6 +1,5 @@
 import Audit from '../models/Audit.js';
 import User from '../models/User.js';
-import { extractTextFromPDF } from '../services/pdfService.js';
 import { analyzeContractWithAI } from '../services/aiService.js';
 
 export const uploadAndAnalyze = async (req, res) => {
@@ -10,24 +9,28 @@ export const uploadAndAnalyze = async (req, res) => {
             return res.status(403).json({ message: 'No scan credits remaining' });
         }
 
-        let contractText = req.body.rawText || '';
+        const rawText = req.body.rawText || '';
         let contractTitle = req.body.contractTitle || 'Pasted Contract';
 
+        if (!req.file && (!rawText || rawText.trim().length < 40)) {
+            return res.status(400).json({ message: 'Please upload a PDF or paste at least 40 characters of contract text.' });
+        }
+
         if (req.file) {
-            contractText = await extractTextFromPDF(req.file.buffer);
-            contractTitle = req.file.originalname.replace('.pdf', '');
+            contractTitle = req.file.originalname.replace(/\.pdf$/i, '');
         }
 
-        if (!contractText || contractText.trim().length < 40) {
-            return res.status(400).json({ message: 'Contract text is too short to analyze.' });
-        }
+        const aiAnalysis = await analyzeContractWithAI({
+            pdfBuffer: req.file ? req.file.buffer : null,
+            contractText: rawText
+        });
 
-        const aiAnalysis = await analyzeContractWithAI(contractText);
+        const finalOriginalText = req.file ? (aiAnalysis.extractedText || 'PDF Document') : rawText;
 
         const audit = await Audit.create({
             user: user._id,
             contractTitle,
-            originalText: contractText,
+            originalText: finalOriginalText,
             overallRiskScore: aiAnalysis.overallRiskScore,
             summary: aiAnalysis.summary,
             flags: aiAnalysis.flags,

@@ -1,24 +1,36 @@
 import { GoogleGenAI } from '@google/genai';
 
-export const analyzeContractWithAI = async (contractText) => {
+export const analyzeContractWithAI = async ({ contractText, pdfBuffer }) => {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-    const prompt = `You are a senior contract lawyer protecting independent freelancers and agencies. 
-Analyze the following freelance/service contract and identify risky, unfair, or predatory clauses (such as IP theft before payment, unlimited revisions, net-90 payment delays, one-sided indemnification, non-competes, or unpaid kill fees).
+    const instruction = `You are a senior contract lawyer protecting independent freelancers and agencies. 
+Analyze the provided freelance/service contract and identify risky, unfair, or predatory clauses (such as IP theft before payment, unlimited revisions, net-90 payment delays, one-sided indemnification, non-competes, or unpaid kill fees).
+Also extract and return the full readable text of the contract in "extractedText".`;
 
-Contract Text:
-"""
-${contractText.slice(0, 25000)}
-"""`;
+    const contents = pdfBuffer
+        ? [
+            instruction,
+            {
+                inlineData: {
+                    data: pdfBuffer.toString('base64'),
+                    mimeType: 'application/pdf'
+                }
+            }
+        ]
+        : `${instruction}\n\nContract Text:\n"""\n${contractText.slice(0, 25000)}\n"""`;
 
     const response = await ai.models.generateContent({
         model: 'gemini-3.5-flash-lite',
-        contents: prompt,
+        contents,
         config: {
             responseMimeType: 'application/json',
             responseSchema: {
                 type: 'OBJECT',
                 properties: {
+                    extractedText: {
+                        type: 'STRING',
+                        description: 'Full extracted plain text of the contract document'
+                    },
                     overallRiskScore: {
                         type: 'INTEGER',
                         description: 'Risk score from 1 (very safe) to 100 (extremely dangerous)'
@@ -57,7 +69,7 @@ ${contractText.slice(0, 25000)}
                         description: 'Polite, professional email to the client requesting these redline changes'
                     }
                 },
-                required: ['overallRiskScore', 'summary', 'flags', 'negotiationEmail']
+                required: ['extractedText', 'overallRiskScore', 'summary', 'flags', 'negotiationEmail']
             }
         }
     });
